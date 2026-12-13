@@ -1290,11 +1290,11 @@ function applyInvTheme(id){
 function setInvTheme(id){try{localStorage.setItem(THEME_KEY,id);}catch(e){}applyInvTheme(id);renderThemeGrid();}
 function renderThemeGrid(){
   const g=document.getElementById('theme-grid');if(!g)return;
-  let cur='default';try{cur=localStorage.getItem(THEME_KEY)||'default';}catch(e){}
+  let cur='default';try{cur=localStorage.getItem(THEME_KEY)||'midnight';}catch(e){}
   g.innerHTML='<div class="theme-tile'+(cur==='default'?' on':'')+'" onclick="setInvTheme(\'default\')" style="background:linear-gradient(135deg,#E1F5EE,#1D9E75)"><div class="ck">✓</div><div class="tn">Classic</div></div>'+
     INV_THEMES.map(t=>'<div class="theme-tile'+(cur===t.id?' on':'')+'" onclick="setInvTheme(\''+t.id+'\')"><img loading="lazy" alt="" src="'+ART_BASE+t.id+'-bg.jpg"><div class="ck">✓</div><div class="tn">'+t.name.replace(/</g,'&lt;')+'</div></div>').join('');
 }
-try{applyInvTheme(localStorage.getItem(THEME_KEY)||'default');}catch(e){}
+try{applyInvTheme(localStorage.getItem(THEME_KEY)||'midnight');}catch(e){}
 
 /* ===== OFFLINE: service worker + sync when back online ===== */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
