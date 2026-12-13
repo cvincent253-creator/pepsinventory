@@ -151,6 +151,24 @@ html[data-art] .card-row:active{background:rgba(127,127,127,.18)}
 html[data-art="dark"]{--sub:rgba(255,255,255,.8)!important}
 html[data-art="light"]{--sub:#3d3d44!important}
 html[data-art="light"][data-theme-id="cowprint"]{--art-ovl:linear-gradient(180deg,rgba(255,240,245,.66),rgba(255,240,245,.8) 30%,rgba(255,240,245,.85))!important}
+
+/* ===== LIVE SCANNER ===== */
+.scan-modes{display:flex;gap:6px;background:var(--fill);border-radius:12px;padding:4px;margin-bottom:12px}
+.sm-btn{flex:1;border:none;background:none;color:var(--sub);font:600 13px -apple-system,sans-serif;padding:9px 4px;border-radius:9px;cursor:pointer}
+.sm-btn.on{background:var(--g);color:#fff}
+.scan-wrap video{width:100%;display:block;height:min(56vh,420px);object-fit:cover}
+.scan-box{width:min(62vw,240px);height:min(62vw,240px);transition:border-color .15s,transform .15s}
+.scan-box.hit{border-color:#fff;transform:scale(1.06)}
+.scan-hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.9)}
+.scan-torch{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;font-size:18px}
+.scan-torch.on{background:#fff}
+.scan-res{padding:16px;margin-top:12px}
+.sr-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.sr-qty{font-size:34px;font-weight:800;line-height:1}
+.sr-btns{display:flex;gap:8px}
+.sr-btns button{flex:1;margin:0}
+.scan-flash{position:fixed;left:50%;top:calc(var(--st) + 54px);transform:translateX(-50%);background:var(--g);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;font-weight:600;z-index:500;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;white-space:nowrap}
+.scan-flash button{background:rgba(255,255,255,.25);border:none;color:#fff;font:600 13px -apple-system,sans-serif;padding:5px 10px;border-radius:12px}
 </style>
 </head>
 <body>
@@ -173,33 +191,31 @@ html[data-art="light"][data-theme-id="cowprint"]{--art-ovl:linear-gradient(180de
   <!-- SCAN -->
   <div class="page" id="page-scan">
     <div class="page-inner">
-      <p class="sec-hdr">How to scan</p>
-      <div class="card" style="padding:20px">
-        <div style="font-size:48px;text-align:center;margin-bottom:12px">📷</div>
-        <p style="font-size:15px;font-weight:600;margin-bottom:16px;text-align:center">Use your iPhone Camera app</p>
-        <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px">
-          <div style="width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0">1</div>
-          <div style="font-size:14px;line-height:1.5;color:var(--tx)">Open your iPhone <strong>Camera app</strong> (the regular one, not this app)</div>
-        </div>
-        <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px">
-          <div style="width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0">2</div>
-          <div style="font-size:14px;line-height:1.5;color:var(--tx)">Point it at a peptide QR label — a <strong>yellow banner</strong> appears at the top</div>
-        </div>
-        <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px">
-          <div style="width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0">3</div>
-          <div style="font-size:14px;line-height:1.5;color:var(--tx)">Tap the banner — Safari opens and <strong>jumps straight to that peptide</strong> in this app</div>
-        </div>
-        <div style="background:var(--gl);border-radius:10px;padding:12px;margin-top:4px">
-          <p style="font-size:13px;color:var(--gt);line-height:1.5">💡 This works because each QR code contains a direct link to your app. No scanning inside the app needed — your iPhone camera does it all.</p>
+      <div class="scan-modes" id="scan-modes">
+        <button class="sm-btn on" data-m="look" onclick="setScanMode('look')">🔍 Look up</button>
+        <button class="sm-btn" data-m="use" onclick="setScanMode('use')">➖ Quick use</button>
+        <button class="sm-btn" data-m="add" onclick="setScanMode('add')">➕ Restock</button>
+      </div>
+      <div class="scan-wrap" id="scan-wrap">
+        <video id="scan-video" playsinline muted autoplay></video>
+        <div class="scan-reticle"><div class="scan-box" id="scan-box"></div></div>
+        <div class="scan-hint" id="scan-hint">Point at a vial's QR label</div>
+        <button class="scan-torch" id="scan-torch" onclick="toggleTorch()" style="display:none">🔦</button>
+      </div>
+      <div class="scan-res card" id="scan-res" style="display:none"></div>
+      <div id="scan-fallback" style="display:none">
+        <div class="card" style="padding:16px">
+          <div style="font-size:15px;font-weight:600;margin-bottom:6px">📷 Camera isn't available</div>
+          <div style="font-size:13px;color:var(--sub);line-height:1.5" id="scan-fb-msg">Allow camera access for this app, then tap Try again.</div>
+          <button class="btn-main" style="margin-top:12px" onclick="startScan()">Try again</button>
+          <button class="btn-main btn-sec" onclick="document.getElementById('scan-photo').click()">🖼️ Scan from a photo</button>
+          <input type="file" id="scan-photo" accept="image/*" style="display:none" onchange="handleScanPhoto(event)">
         </div>
       </div>
-      <p class="sec-hdr">Can also scan from Control Center</p>
-      <div class="card" style="padding:14px 16px">
-        <p style="font-size:14px;color:var(--tx);line-height:1.6">Swipe down from top-right corner → tap the <strong>QR code icon</strong> in Control Center for an instant scanner without opening the Camera app.</p>
-      </div>
-      <div id="scan-result-card" style="display:none" class="card">
-        <div style="padding:16px" id="scan-result-body"></div>
-      </div>
+      <details class="card" style="padding:12px 16px">
+        <summary style="font-size:14px;font-weight:600;cursor:pointer">Other ways to scan</summary>
+        <p style="font-size:13px;color:var(--sub);line-height:1.6;margin-top:8px">You can still point the regular iPhone <strong>Camera app</strong> (or the QR scanner in Control Center) at a label — tap the yellow banner and it opens that vial in Safari.</p>
+      </details>
     </div>
   </div>
 
@@ -835,7 +851,7 @@ function switchTab(t){
   if(t==='labels')renderLabelsTab();
   if(t==='export'){renderCSVPreview();renderThemeGrid();}
   if(t==='hist')renderHist();
-  if(t!=='scan')stopScan();
+  if(t!=='scan')stopScan();else startScan();
 }
 
 function navAction(){openAddSheet();}
@@ -1098,79 +1114,201 @@ async function saveAllLabelImages(){
   }
 }
 
-/* ── SCANNER — BarcodeDetector (iOS 17+) with embedded jsQR fallback ── */
-async function handleScanPhoto(event){
-  const file=event.target.files[0];
-  if(!file)return;
-  const banner=document.getElementById('scan-banner');
-  banner.textContent='Reading…';
-  banner.className='scan-banner show';
-  banner.style.cssText='';
+/* ── LIVE SCANNER — starts automatically on the Scan tab ──
+   Native BarcodeDetector when the browser has it, embedded jsQR otherwise.
+   Modes: look (show vial), use (−1 per scan), add (+1 per scan). */
+let scanMode='look',scanRAF=null,scanLastCode='',scanLastAt=0,scanBusy=false,scanDetector=null,scanTorchOn=false,scanCv=null;
+try{scanMode=localStorage.getItem('pepsinv_scanmode')||'look';}catch(e){}
 
-  /* Load image into a bitmap */
-  const bitmap=await createImageBitmap(file);
-
-  /* Downscale to max 800px wide for speed — QR codes don't need full res */
-  const scale=Math.min(1,800/bitmap.width);
-  const cv=document.createElement('canvas');
-  cv.width=Math.round(bitmap.width*scale);
-  cv.height=Math.round(bitmap.height*scale);
-  cv.getContext('2d').drawImage(bitmap,0,0,cv.width,cv.height);
-  bitmap.close();
-
-  let result=null;
-
-  /* Try native BarcodeDetector first — instant, no library needed */
-  if('BarcodeDetector' in window){
-    try{
-      const bd=new BarcodeDetector({formats:['qr_code']});
-      const codes=await bd.detect(cv);
-      if(codes.length>0)result=codes[0].rawValue;
-    }catch(e){}
-  }
-
-  /* Fallback: use embedded jsQR */
-  if(!result){
-    if(window.jsQR){
-      const ctx=cv.getContext('2d');
-      const id=ctx.getImageData(0,0,cv.width,cv.height);
-      const code=window.jsQR(id.data,id.width,id.height,{inversionAttempts:'attemptBoth'});
-      if(code)result=code.data;
-    }
-  }
-
-  /* Process result */
-  if(result){
-    try{
-      const obj=JSON.parse(result);
-      if(obj.pid){
-        const p=P.find(x=>x.id===obj.pid);
-        if(p){
-          banner.textContent='✅ '+p.name+' — '+fq(p.qty)+' '+p.unit+' in stock';
-          banner.className='scan-banner sb-ok show';
-          setTimeout(()=>openDetail(p.id),600);
-        } else {
-          banner.textContent='❌ QR found but peptide not in your inventory';
-          banner.className='scan-banner sb-err show';
-        }
-      } else {
-        banner.textContent='❌ Not a peptide QR code';
-        banner.className='scan-banner sb-err show';
-      }
-    }catch(e){
-      banner.textContent='❌ Not a peptide QR code';
-      banner.className='scan-banner sb-err show';
-    }
-  } else {
-    banner.textContent='❌ No QR code found — try better lighting or move closer';
-    banner.className='scan-banner sb-err show';
-  }
-
-  event.target.value='';
+function setScanMode(m){
+  scanMode=m;try{localStorage.setItem('pepsinv_scanmode',m);}catch(e){}
+  document.querySelectorAll('#scan-modes .sm-btn').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  const hint=document.getElementById('scan-hint');
+  if(hint)hint.textContent=m==='use'?'Quick use: each scan takes 1 off':m==='add'?'Restock: each scan adds 1':'Point at a vial\'s QR label';
+  scanLastCode='';
 }
 
-function stopScan(){}
-function startScan(){}
+/* Pull a peptide id out of whatever the label contains: link with ?pid=, JSON {pid}, or a bare id */
+function pidFromCode(raw){
+  const s=String(raw||'').trim();if(!s)return null;
+  try{const u=new URL(s);const p=u.searchParams.get('pid');if(p)return p;}catch(e){}
+  try{const o=JSON.parse(s);if(o&&o.pid)return String(o.pid);}catch(e){}
+  const m=s.match(/[?&]pid=([^&#\s]+)/);if(m)return decodeURIComponent(m[1]);
+  return P.some(x=>x.id===s)?s:null;
+}
+
+async function startScan(){
+  setScanMode(scanMode);
+  const video=document.getElementById('scan-video');
+  const wrap=document.getElementById('scan-wrap'),fb=document.getElementById('scan-fallback');
+  if(!video)return;
+  if(scanStream){loopScan();return;}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showScanFallback('This browser can\'t use the camera here.');return;}
+  try{
+    scanStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+  }catch(e){
+    showScanFallback(e&&e.name==='NotAllowedError'?'Camera access was blocked. On iPhone: Settings › Safari › Camera › Allow (or tap “aA” in Safari › Website Settings › Camera), then tap Try again.':'Couldn\'t start the camera ('+(e&&e.name||'error')+').');
+    return;
+  }
+  /* user may have left the tab while the permission prompt was up */
+  if(!document.getElementById('page-scan').classList.contains('active')){stopScan();return;}
+  wrap.style.display='';fb.style.display='none';
+  video.srcObject=scanStream;
+  try{await video.play();}catch(e){}
+  const track=scanStream.getVideoTracks()[0];
+  const caps=track&&track.getCapabilities?track.getCapabilities():{};
+  document.getElementById('scan-torch').style.display=caps&&caps.torch?'':'none';
+  if(!scanDetector&&'BarcodeDetector' in window){
+    try{const f=await BarcodeDetector.getSupportedFormats();if(f.includes('qr_code'))scanDetector=new BarcodeDetector({formats:['qr_code']});}catch(e){}
+  }
+  loopScan();
+}
+
+function showScanFallback(msg){
+  stopScan();
+  document.getElementById('scan-wrap').style.display='none';
+  document.getElementById('scan-fallback').style.display='';
+  document.getElementById('scan-fb-msg').textContent=msg;
+}
+
+function stopScan(){
+  if(scanRAF){cancelAnimationFrame(scanRAF);scanRAF=null;}
+  if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}
+  scanTorchOn=false;
+  const v=document.getElementById('scan-video');if(v)v.srcObject=null;
+  const t=document.getElementById('scan-torch');if(t)t.classList.remove('on');
+}
+
+async function toggleTorch(){
+  if(!scanStream)return;
+  const track=scanStream.getVideoTracks()[0];
+  try{scanTorchOn=!scanTorchOn;await track.applyConstraints({advanced:[{torch:scanTorchOn}]});document.getElementById('scan-torch').classList.toggle('on',scanTorchOn);}catch(e){scanTorchOn=false;}
+}
+
+let scanTick=0;
+function loopScan(){
+  if(scanRAF)cancelAnimationFrame(scanRAF);
+  const video=document.getElementById('scan-video');
+  const step=async(ts)=>{
+    if(!scanStream)return;
+    scanRAF=requestAnimationFrame(step);
+    if(scanBusy||ts-scanTick<140||video.readyState<2)return;
+    scanTick=ts;scanBusy=true;
+    try{
+      let raw=null;
+      if(scanDetector){
+        const codes=await scanDetector.detect(video);
+        if(codes.length)raw=codes[0].rawValue;
+      }else if(window.jsQR){
+        /* decode the centre of the frame, downscaled — fast enough for phones */
+        const vw=video.videoWidth,vh=video.videoHeight,side=Math.min(vw,vh)*0.8,sx=(vw-side)/2,sy=(vh-side)/2,out=420;
+        scanCv=scanCv||document.createElement('canvas');scanCv.width=out;scanCv.height=out;
+        const ctx=scanCv.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(video,sx,sy,side,side,0,0,out,out);
+        const d=ctx.getImageData(0,0,out,out);
+        const c=window.jsQR(d.data,out,out,{inversionAttempts:'dontInvert'});
+        if(c)raw=c.data;
+      }
+      if(raw)onScanHit(raw);
+    }catch(e){}
+    scanBusy=false;
+  };
+  scanRAF=requestAnimationFrame(step);
+}
+
+function scanFeedback(ok){
+  const box=document.getElementById('scan-box');
+  if(box){box.classList.add('hit');setTimeout(()=>box.classList.remove('hit'),250);}
+  try{if(navigator.vibrate)navigator.vibrate(ok?40:[30,40,30]);}catch(e){}
+  try{
+    const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+    window._scanAC=window._scanAC||new A();const ac=window._scanAC;
+    const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?1320:330;g.gain.value=.06;
+    o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.08);
+  }catch(e){}
+}
+
+function onScanHit(raw){
+  const now=Date.now();
+  /* same label still in view (seen in the last 1.5s) — don't count it again until it leaves the frame */
+  if(raw===scanLastCode&&now-scanLastAt<1500){scanLastAt=now;return;}
+  scanLastCode=raw;scanLastAt=now;
+  const pid=pidFromCode(raw);
+  const p=pid?P.find(x=>x.id===pid):null;
+  if(!p){scanFeedback(false);showScanRes(null,pid?'That label isn\'t in your inventory.':'That QR code isn\'t a vial label.');return;}
+  scanFeedback(true);
+  if(scanMode==='use'){changeQty(p,-1,'scan');}
+  else if(scanMode==='add'){changeQty(p,1,'scan');}
+  showScanRes(p);
+}
+
+let scanUndo=null;
+function changeQty(p,delta,src){
+  const before=p.qty;
+  if(delta<0&&p.qty<=0){scanFlash('⚠️ '+p.name+' is already at 0');return false;}
+  p.qty=Math.max(0,parseFloat((p.qty+delta).toFixed(2)));
+  H.push({t:delta<0?'use':'add',n:p.name,a:Math.abs(delta),u:p.unit,ts:Date.now(),src});
+  save();renderList();
+  scanUndo={id:p.id,before,hlen:H.length-1};
+  scanFlash((delta<0?'−1 ':'+1 ')+p.name+' · '+fq(p.qty)+' '+p.unit+' left',true);
+  return true;
+}
+function undoScanChange(){
+  if(!scanUndo)return;
+  const p=P.find(x=>x.id===scanUndo.id);
+  if(p){p.qty=scanUndo.before;if(H.length-1===scanUndo.hlen)H.pop();save();renderList();showScanRes(p);}
+  scanUndo=null;scanFlash('↩️ Undone');
+}
+function scanFlash(msg,canUndo){
+  document.querySelectorAll('.scan-flash').forEach(x=>x.remove());
+  const d=document.createElement('div');d.className='scan-flash';
+  d.innerHTML='<span></span>'+(canUndo?'<button onclick="undoScanChange()">Undo</button>':'');
+  d.querySelector('span').textContent=msg;
+  document.body.appendChild(d);setTimeout(()=>d.remove(),canUndo?6000:2200);
+}
+
+function showScanRes(p,err){
+  const el=document.getElementById('scan-res');if(!el)return;
+  el.style.display='';
+  if(!p){el.innerHTML='<div style="font-size:15px;font-weight:600;color:var(--r)">❌ '+err+'</div>';return;}
+  const st=p.qty===0?'<span class="badge bempty">Out of stock</span>':p.qty<=p.low?'<span class="badge blow">Low stock</span>':'<span class="badge bok">In stock</span>';
+  const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  el.innerHTML=`<div class="sr-top">
+      <div class="p-ico">💉</div>
+      <div style="flex:1;min-width:0"><div class="p-name">${esc(p.name)}</div><div class="p-sub">${p.conc?esc(p.conc)+' · ':''}${st}</div></div>
+      <div style="text-align:right"><div class="sr-qty" id="sr-qty">${fq(p.qty)}</div><div class="p-unit">${esc(p.unit)}</div></div>
+    </div>
+    <div class="sr-btns">
+      <button class="btn-main btn-sec" onclick="scanAdj('${p.id}',-1)">− Use 1</button>
+      <button class="btn-main btn-sec" onclick="scanAdj('${p.id}',1)">+ Add 1</button>
+      <button class="btn-main btn-sec" onclick="openDetail('${p.id}')">Details</button>
+    </div>`;
+}
+function scanAdj(id,d){const p=P.find(x=>x.id===id);if(p&&changeQty(p,d,'scan'))showScanRes(p);}
+
+/* pause the camera when the app goes to the background, resume when it comes back */
+document.addEventListener('visibilitychange',()=>{
+  const onScan=document.getElementById('page-scan')&&document.getElementById('page-scan').classList.contains('active');
+  if(document.hidden)stopScan();else if(onScan)startScan();
+});
+
+/* Scan from a photo (fallback when the camera is blocked) */
+async function handleScanPhoto(event){
+  const file=event.target.files[0];if(!file)return;
+  let raw=null;
+  try{
+    const bitmap=await createImageBitmap(file);
+    const scale=Math.min(1,1000/bitmap.width),cv=document.createElement('canvas');
+    cv.width=Math.round(bitmap.width*scale);cv.height=Math.round(bitmap.height*scale);
+    cv.getContext('2d').drawImage(bitmap,0,0,cv.width,cv.height);bitmap.close&&bitmap.close();
+    if('BarcodeDetector' in window){try{const c=await new BarcodeDetector({formats:['qr_code']}).detect(cv);if(c.length)raw=c[0].rawValue;}catch(e){}}
+    if(!raw&&window.jsQR){const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);const c=window.jsQR(d.data,d.width,d.height,{inversionAttempts:'attemptBoth'});if(c)raw=c.data;}
+  }catch(e){}
+  event.target.value='';
+  if(!raw){showScanRes(null,'No QR code found in that photo — try better light or get closer.');return;}
+  scanLastCode='';onScanHit(raw);
+}
+
 
 function renderCSVPreview(){
   const incE=document.getElementById('exp-empty').checked;
