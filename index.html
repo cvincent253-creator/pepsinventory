@@ -252,10 +252,9 @@ html[data-art="light"][data-theme-id="cowprint"]{--art-ovl:linear-gradient(180de
         </div>
       </div>
       <button class="btn-main" onclick="sendToNiimbot()">💾 Save labels to Photos</button>
-      <button class="btn-main btn-sec" onclick="saveAllLabelImages()">⬇️ Save label images</button>
-      <p class="sec-hdr">How to print</p>
+            <p class="sec-hdr">How to print</p>
       <div class="how-card">
-        <div class="hstep"><div class="stepn">1</div><div>Tap <strong>Save labels to Photos</strong> → in the share menu tap <strong>Save Image</strong> (or Save X Images)</div></div>
+        <div class="hstep"><div class="stepn">1</div><div>Tap <strong>Save labels to Photos</strong> → <strong>press and hold</strong> each label → <strong>Save to Photos</strong></div></div>
         <div class="hstep"><div class="stepn">2</div><div>Open <strong>Niimbot</strong> → new label sized <strong>12×40mm</strong> → add an <strong>Image / Picture</strong> element → pick the label from Photos</div></div>
         <div class="hstep"><div class="stepn">3</div><div>Stretch the image to fill the whole label, then tap <strong>Print</strong>. Save it as a template in Niimbot to reuse.</div></div>
       </div>
@@ -3005,49 +3004,39 @@ async function canvasToFile(cv,name){
   return new Promise(r=>cv.toBlob(b=>r(new File([b],name,{type:'image/png'})),'image/png'));
 }
 
-async function sendToNiimbot(){
-  const selected=P.filter(p=>sel.has(p.id));
-  if(!selected.length){alert('Select at least one peptide first.');return;}
-  const all=[];
-  for(const p of selected){
+/* ── Label saver: show the labels on screen first, then save/share ──
+   iPhone only allows the share sheet right after a tap, so the files are built BEFORE the Share button is tapped.
+   Long-press on an image → "Save to Photos" always works, even in the home-screen app. */
+async function openLabelSaver(list){
+  if(!list.length){alert('Select at least one peptide first.');return;}
+  closeSheet&&closeSheet();
+  const ex=document.getElementById('label-saver');if(ex)ex.remove();
+  const d=document.createElement('div');d.id='label-saver';
+  d.style.cssText='position:fixed;inset:0;z-index:9999;background:#0d0d12;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--st) + 12px) 16px calc(var(--sb) + 20px);font-family:-apple-system,sans-serif;color:#fff';
+  d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div style="font-size:18px;font-weight:700">Your labels</div><button id="ls-close" style="background:rgba(255,255,255,.18);border:none;color:#fff;font-size:15px;font-weight:600;padding:8px 14px;border-radius:16px">Done</button></div>'+
+    '<div style="font-size:14px;line-height:1.45;background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;margin-bottom:12px">👆 <strong>Press and hold a label → Save to Photos.</strong><br>Then in Niimbot: new 12×40mm label → add Image → pick it → stretch to fill → Print.</div>'+
+    '<div id="ls-list" style="display:flex;flex-direction:column;gap:12px">Drawing labels…</div>'+
+    '<button id="ls-share" style="display:none;width:100%;margin-top:16px;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:#fff;color:#000">📤 Share all labels</button>';
+  document.body.appendChild(d);
+  d.querySelector('#ls-close').onclick=()=>d.remove();
+  const files=[],items=[];
+  for(const p of list){
     const cv=await makeD110Canvas(p);
-    for(let i=0;i<copies;i++)all.push({cv,name:p.name});
+    const name=`${p.name.replace(/[^\w\-]+/g,'-')}-label.png`;
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    files.push(new File([blob],name,{type:'image/png'}));
+    items.push({p,url:URL.createObjectURL(blob)});
   }
-  const files=await Promise.all(all.map(({cv,name})=>canvasToFile(cv,`${name.replace(/\s+/g,'-')}-label.png`)));
+  d.querySelector('#ls-list').innerHTML=items.map(it=>`<div><img src="${it.url}" alt="${it.p.name.replace(/"/g,'')} label" style="width:100%;display:block;background:#fff;border-radius:6px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;image-rendering:pixelated"><div style="font-size:12px;opacity:.75;margin-top:4px">${it.p.name.replace(/</g,'&lt;')}</div></div>`).join('');
+  const shareBtn=d.querySelector('#ls-share');
   if(navigator.share&&navigator.canShare&&navigator.canShare({files})){
-    try{await navigator.share({files,title:'Peptide Labels — Niimbot D110'});return;}
-    catch(e){if(e.name==='AbortError')return;}
-  }
-  for(const {cv,name} of all){
-    const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=`${name.replace(/\s+/g,'-')}-label.png`;a.click();
-    await new Promise(r=>setTimeout(r,300));
-  }
-  alert('Labels saved! Open Niimbot → + → Import Image to print.');
-}
-
-async function printThisLabel(id){
-  closeSheet();
-  const p=P.find(x=>x.id===id);if(!p)return;
-  const cv=await makeD110Canvas(p);
-  const file=await canvasToFile(cv,`${p.name.replace(/\s+/g,'-')}-label.png`);
-  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file],title:`${p.name} — Niimbot D110`});return;}
-    catch(e){if(e.name==='AbortError')return;}
-  }
-  const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=`${p.name.replace(/\s+/g,'-')}-label.png`;a.click();
-}
-
-async function saveAllLabelImages(){
-  const selected=P.filter(p=>sel.has(p.id));
-  if(!selected.length){alert('Select at least one peptide first.');return;}
-  for(const p of selected){
-    const cv=await makeD110Canvas(p);
-    for(let i=0;i<copies;i++){
-      const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=`${p.name.replace(/\s+/g,'-')}-label.png`;a.click();
-      await new Promise(r=>setTimeout(r,300));
-    }
+    shareBtn.style.display='';
+    shareBtn.onclick=()=>{navigator.share({files,title:'Peptide labels'}).catch(()=>{});};
   }
 }
+async function sendToNiimbot(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
+async function saveAllLabelImages(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
+async function printThisLabel(id){const p=P.find(x=>x.id===id);if(p)openLabelSaver([p]);}
 
 /* ── LIVE SCANNER — starts automatically on the Scan tab ──
    Native BarcodeDetector when the browser has it, embedded jsQR otherwise.
