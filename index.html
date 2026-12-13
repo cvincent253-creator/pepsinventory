@@ -2901,7 +2901,7 @@ function loadQR(){
    'scan' payload = just the vial id → tiny 21×21 code with big squares (reads easily on a curved vial)
    'link' payload = full web link → works with the iPhone Camera app, but much denser. */
 const LBL_KEY='pepsinv_label';
-let LBL={layout:'wrap',payload:'scan'};
+let LBL={layout:'single',payload:'scan'};
 try{LBL=Object.assign(LBL,JSON.parse(localStorage.getItem(LBL_KEY)||'{}'));}catch(e){}
 function setLbl(k,v){LBL[k]=v;try{localStorage.setItem(LBL_KEY,JSON.stringify(LBL));}catch(e){}renderLabelOpts();renderPreviews();}
 function labelPayload(p){return LBL.payload==='link'?`https://cvincent253-creator.github.io/pepsinventory/?pid=${p.id}`:p.id;}

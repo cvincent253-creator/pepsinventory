@@ -1,7 +1,7 @@
 // Peptide Inventory service worker
 // Pages: network first (always get the newest version), cached copy when offline.
 // Images (theme art, icons): cache first, filled as they're used.
-const CACHE = 'pepsinv-v5';
+const CACHE = 'pepsinv-v6';
 const CORE = ['./', './index.html', './manifest.json', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', event => {
