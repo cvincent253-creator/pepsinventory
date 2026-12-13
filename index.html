@@ -251,13 +251,13 @@ html[data-art="light"][data-theme-id="cowprint"]{--art-ovl:linear-gradient(180de
           <div class="csb" onclick="chgCopies(1)">+</div>
         </div>
       </div>
-      <button class="btn-main" onclick="sendToNiimbot()">🖨️ Print via Niimbot App</button>
+      <button class="btn-main" onclick="sendToNiimbot()">💾 Save labels to Photos</button>
       <button class="btn-main btn-sec" onclick="saveAllLabelImages()">⬇️ Save label images</button>
       <p class="sec-hdr">How to print</p>
       <div class="how-card">
-        <div class="hstep"><div class="stepn">1</div><div>Tap <strong>Print via Niimbot App</strong> — iOS Share Sheet opens</div></div>
-        <div class="hstep"><div class="stepn">2</div><div>Tap the <strong>Niimbot</strong> icon (or tap "More" to find it)</div></div>
-        <div class="hstep"><div class="stepn">3</div><div>Label opens pre-sized at 12×40mm — tap <strong>Print</strong></div></div>
+        <div class="hstep"><div class="stepn">1</div><div>Tap <strong>Save labels to Photos</strong> → in the share menu tap <strong>Save Image</strong> (or Save X Images)</div></div>
+        <div class="hstep"><div class="stepn">2</div><div>Open <strong>Niimbot</strong> → new label sized <strong>12×40mm</strong> → add an <strong>Image / Picture</strong> element → pick the label from Photos</div></div>
+        <div class="hstep"><div class="stepn">3</div><div>Stretch the image to fill the whole label, then tap <strong>Print</strong>. Save it as a template in Niimbot to reuse.</div></div>
       </div>
     </div>
   </div>
@@ -2813,7 +2813,7 @@ function openDetail(id){
   const p=P.find(x=>x.id===id);if(!p)return;
   dId=id;dQty=p.qty;
   document.getElementById('d-title').textContent=p.name;
-  const qrData=`https://cvincent253-creator.github.io/pepsinventory/?pid=${p.id}`;
+  const qrData=labelPayload(p);
   document.getElementById('d-body').innerHTML=`
     <div class="detail-stats">
       <div class="ds"><div class="ds-n">${fq(p.qty)} ${p.unit}</div><div class="ds-l">Current stock</div></div>
@@ -2870,18 +2870,18 @@ function delPeptide(id){
 
 function copyQRData(id){
   const p=P.find(x=>x.id===id);if(!p)return;
-  const data=`https://cvincent253-creator.github.io/pepsinventory/?pid=${p.id}`;
+  const data=labelPayload(p);
   const box=document.getElementById('qrbox-'+id);
   if(box)box.classList.add('show');
   if(navigator.clipboard&&navigator.clipboard.writeText){
     navigator.clipboard.writeText(data)
-      .then(()=>alert('Copied! Open Niimbot → create label → add QR code element → paste.'))
+      .then(()=>alert('Copied! In Niimbot: add a QR code element and paste this, then add a Text element with the name.'))
       .catch(()=>alert('Tap and hold the code shown above to copy it manually.'));
   } else {
     const el=document.createElement('textarea');
     el.value=data;el.style.cssText='position:fixed;left:-9999px;top:-9999px';
     document.body.appendChild(el);el.focus();el.select();
-    try{document.execCommand('copy');alert('Copied! Open Niimbot → create label → add QR code element → paste.');}
+    try{document.execCommand('copy');alert('Copied! In Niimbot: add a QR code element and paste this, then add a Text element with the name.');}
     catch(e){alert('Tap and hold the code shown above to copy it manually.');}
     document.body.removeChild(el);
   }
