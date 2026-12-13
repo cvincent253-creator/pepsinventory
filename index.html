@@ -132,7 +132,8 @@ input::placeholder{color:var(--sub)}
   <!-- INVENTORY -->
   <div class="page active" id="page-inv">
     <div class="page-inner">
-      <div class="stats-row" id="stats-row"></div>
+      <div id="sync-banner" onclick="openCloudSetup(()=>load())" style="display:none;background:#FAEEDA;color:#633806;border-radius:12px;padding:11px 14px;font-size:14px;font-weight:600;margin-bottom:12px;cursor:pointer">☁️ Cloud sync is off on this device — tap to set it up</div>
+<div class="stats-row" id="stats-row"></div>
       <div id="peptide-list"></div>
     </div>
   </div>
@@ -223,6 +224,8 @@ input::placeholder{color:var(--sub)}
       <div class="csv-box"><pre id="csv-preview"></pre></div>
       <button class="btn-main" onclick="dlCSV('inv')">⬇️ Download inventory CSV</button>
       <button class="btn-main btn-sec" onclick="dlCSV('log')">⬇️ Download activity log CSV</button>
+      <p class="sec-hdr">Cloud sync</p>
+      <button class="btn-main btn-sec" onclick="openCloudSetup(()=>load())">☁️ Cloud sync settings</button>
       <p class="sec-hdr">Backup & restore</p>
       <button class="btn-main btn-sec" onclick="shareJSON()">📤 Share full backup (JSON)</button>
       <button class="btn-main btn-sec" onclick="importJSON()">📥 Import backup</button>
@@ -656,7 +659,54 @@ var lengths=[q.top.endX-q.top.startX,q.bottom.endX-q.bottom.startX,(q.bottom.y-q
 ])["default"];});
 
 const SK='peptide_v4';
-const JBIN_KEY='$2a$10$m4RQwci2m44C0SJdDRwZWObmVU2/VGClTuGt8lHofY.2T/q8SwBlq';
+/* Cloud sync key is stored ONLY on this device (never in the code). */
+const JBIN_CFG='pepsinv_jbin';
+function jbinCfg(){try{const c=JSON.parse(localStorage.getItem(JBIN_CFG)||'null');return c&&c.key?c:null;}catch(e){return null;}}
+function jbinHeaders(json){
+  const c=jbinCfg();if(!c)return null;
+  const hd={};hd[c.type==='master'?'X-Master-Key':'X-Access-Key']=c.key;
+  if(json)hd['Content-Type']='application/json';
+  return hd;
+}
+function openCloudSetup(onDone){
+  const ex=document.getElementById('cloud-setup');if(ex)ex.remove();
+  const c=jbinCfg();
+  const d=document.createElement('div');d.id='cloud-setup';
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;font-family:-apple-system,sans-serif';
+  d.innerHTML=`<div style="background:#fff;color:#1c1c1e;width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box">
+    <div style="font-size:18px;font-weight:700;margin-bottom:4px">☁️ Cloud sync</div>
+    <div style="font-size:13px;color:#6c6c70;margin-bottom:14px;line-height:1.4">Paste your JSONBin key. It's saved only on this device — never in the app's code. On iPhone, set it up once in Safari and once in the home-screen app.</div>
+    <textarea id="cs-key" rows="3" placeholder="Paste key here" style="width:100%;box-sizing:border-box;border:1px solid #d1d1d6;border-radius:12px;padding:10px;font:13px ui-monospace,monospace;resize:none">${c?c.key:''}</textarea>
+    <div style="display:flex;gap:8px;margin:10px 0 14px">
+      <label style="flex:1;border:1px solid #d1d1d6;border-radius:10px;padding:9px;font-size:13px"><input type="radio" name="cs-type" value="access" ${!c||c.type!=='master'?'checked':''}> Access key <span style="color:#1D9E75">(recommended)</span></label>
+      <label style="flex:1;border:1px solid #d1d1d6;border-radius:10px;padding:9px;font-size:13px"><input type="radio" name="cs-type" value="master" ${c&&c.type==='master'?'checked':''}> Master key</label>
+    </div>
+    <div id="cs-msg" style="font-size:13px;min-height:18px;margin-bottom:10px"></div>
+    <button id="cs-save" style="width:100%;background:#1D9E75;color:#fff;border:none;border-radius:12px;padding:13px;font-size:16px;font-weight:600;margin-bottom:8px">Test & save</button>
+    <div style="display:flex;gap:8px">
+      ${c?'<button id="cs-off" style="flex:1;background:#f2f2f7;color:#d0302a;border:none;border-radius:12px;padding:12px;font-size:15px">Turn off sync</button>':''}
+      <button id="cs-cancel" style="flex:1;background:#f2f2f7;color:#1c1c1e;border:none;border-radius:12px;padding:12px;font-size:15px">Cancel</button>
+    </div></div>`;
+  document.body.appendChild(d);
+  const msg=t=>{document.getElementById('cs-msg').innerHTML=t;};
+  document.getElementById('cs-cancel').onclick=()=>d.remove();
+  const off=document.getElementById('cs-off');
+  if(off)off.onclick=()=>{try{localStorage.removeItem(JBIN_CFG);}catch(e){}d.remove();if(onDone)onDone(false);};
+  document.getElementById('cs-save').onclick=async()=>{
+    const key=document.getElementById('cs-key').value.trim();
+    const type=document.querySelector('input[name="cs-type"]:checked').value;
+    if(!key){msg('<span style="color:#d0302a">Paste a key first.</span>');return;}
+    msg('Testing…');
+    try{
+      const hd={};hd[type==='master'?'X-Master-Key':'X-Access-Key']=key;
+      const r=await fetch(JBIN_BASE+'/'+JBIN_BIN+'/latest',{headers:hd});
+      if(!r.ok){msg('<span style="color:#d0302a">That key didn\'t work ('+r.status+'). Check the key and its type.</span>');return;}
+      localStorage.setItem(JBIN_CFG,JSON.stringify({key,type}));
+      msg('<span style="color:#1D9E75">✓ Connected</span>');
+      setTimeout(()=>{d.remove();if(onDone)onDone(true);},500);
+    }catch(e){msg('<span style="color:#d0302a">Couldn\'t reach JSONBin. Check your connection.</span>');}
+  };
+}
 const JBIN_BIN='6a03d785c0954111d815cc1f';
 const JBIN_BASE='https://api.jsonbin.io/v3/b';
 let P=[],H=[],sel=new Set(),copies=1,activeSheet=null;
@@ -673,23 +723,35 @@ function saveLocal(){
 
 async function save(){
   saveLocal();
+  const hd=jbinHeaders(true);
+  if(!hd)return; /* cloud sync not set up on this device */
   try{
     await fetch(JBIN_BASE+'/'+JBIN_BIN,{
       method:'PUT',
-      headers:{'Content-Type':'application/json','X-Master-Key':JBIN_KEY},
+      headers:hd,
       body:JSON.stringify({P,H,ts:Date.now()})
     });
   }catch(e){console.warn('Cloud save failed',e);}
 }
 
 async function loadCloud(){
+  const hd=jbinHeaders(false);
+  if(!hd)return false;
   try{
     const res=await fetch(JBIN_BASE+'/'+JBIN_BIN+'/latest',{
-      headers:{'X-Master-Key':JBIN_KEY}
+      headers:hd
     });
     if(!res.ok)return false;
     const j=await res.json();
     const d=j.record;
+    /* Keep whichever copy is newer: changes made while sync was off must not be overwritten */
+    let lj=null;try{lj=JSON.parse(localStorage.getItem(SK)||'null');}catch(e){}
+    if(lj&&Array.isArray(lj.P)&&lj.P.length&&(lj.ts||0)>((d&&d.ts)||0)){
+      P=lj.P;H=lj.H||[];
+      P.forEach(p=>sel.add(p.id));
+      save(); /* push the newer local copy up to the cloud */
+      return true;
+    }
     if(d&&Array.isArray(d.P)){
       P=d.P;H=d.H||[];
       P.forEach(p=>sel.add(p.id));
@@ -745,6 +807,9 @@ function switchTab(t){
 function navAction(){openAddSheet();}
 
 function renderList(){
+  if(!document.getElementById('peptide-list'))return; /* QR scan page replaced the main UI */
+  const sb=document.getElementById('sync-banner');
+  if(sb)sb.style.display=jbinCfg()?'none':'block';
   const low=P.filter(p=>p.qty>0&&p.qty<=p.low).length;
   const empty=P.filter(p=>p.qty===0).length;
   document.getElementById('stats-row').innerHTML=`
@@ -1192,10 +1257,15 @@ document.getElementById('exp-empty').addEventListener('change',renderCSVPreview)
   document.body.style.cssText='font-family:-apple-system,sans-serif;background:#F2F2F7;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;margin:0';
   document.body.innerHTML='<div style="text-align:center;color:#6C6C70"><div style="font-size:48px;margin-bottom:12px">🧪</div><div style="font-size:16px">Loading…</div></div>';
 
-  /* Always load from hardcoded cloud bin */
+  /* First time in Safari: ask for the cloud key (stored on this device only) */
+  if(!jbinCfg()){
+    await new Promise(res=>openCloudSetup(()=>res()));
+  }
   try{
-    const res=await fetch('https://api.jsonbin.io/v3/b/6a03d785c0954111d815cc1f/latest',{
-      headers:{'X-Master-Key':'$2a$10$m4RQwci2m44C0SJdDRwZWObmVU2/VGClTuGt8lHofY.2T/q8SwBlq'}
+    const hd=jbinHeaders(false);
+    if(!hd)throw new Error('no key');
+    const res=await fetch(JBIN_BASE+'/'+JBIN_BIN+'/latest',{
+      headers:hd
     });
     if(res.ok){
       const j=await res.json();
@@ -1217,9 +1287,11 @@ document.getElementById('exp-empty').addEventListener('change',renderCSVPreview)
 
   function saveData(){
     try{localStorage.setItem('peptide_v4',JSON.stringify({P:allData.P,H:allData.H,ts:Date.now()}));}catch(e){}
-    fetch('https://api.jsonbin.io/v3/b/6a03d785c0954111d815cc1f',{
+    const hd=jbinHeaders(true);
+    if(!hd)return;
+    fetch(JBIN_BASE+'/'+JBIN_BIN,{
       method:'PUT',
-      headers:{'Content-Type':'application/json','X-Master-Key':'$2a$10$m4RQwci2m44C0SJdDRwZWObmVU2/VGClTuGt8lHofY.2T/q8SwBlq'},
+      headers:hd,
       body:JSON.stringify({P:allData.P,H:allData.H,ts:Date.now()})
     }).catch(()=>{});
   }
