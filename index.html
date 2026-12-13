@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-title" content="Peptides">
 <meta name="theme-color" content="#1D9E75">
 <title>Peptide Inventory</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <style>
 :root{--g:#1D9E75;--gd:#0F6E56;--gl:#E1F5EE;--gt:#085041;--a:#EF9F27;--al:#FAEEDA;--at:#633806;--r:#E24B4A;--rl:#FCEBEB;--rt:#501313;--bg:#F2F2F7;--card:#FFF;--bdr:rgba(60,60,67,.18);--tx:#1C1C1E;--sub:#6C6C70;--fill:#E5E5EA;--st:env(safe-area-inset-top,44px);--sb:env(safe-area-inset-bottom,20px)}
 @media(prefers-color-scheme:dark){:root{--bg:#1C1C1E;--card:#2C2C2E;--bdr:rgba(255,255,255,.12);--tx:#F2F2F7;--sub:#8E8E93;--fill:#3A3A3C;--gl:#0A3D2E;--gt:#5DCAA5;--al:#3D2800;--at:#FAC775;--rl:#3D0000;--rt:#F09595}}
@@ -119,6 +121,22 @@ input::placeholder{color:var(--sub)}
 .stepn{width:22px;height:22px;border-radius:50%;background:var(--g);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
 .storage-warn{background:var(--rl);color:var(--rt);padding:12px 16px;font-size:13px;line-height:1.5;border-bottom:.5px solid var(--r);display:none}
 .storage-warn.show{display:block}
+
+/* ===== ART + GLASS THEMES (shared art with Peptide Scheduler) ===== */
+html[data-art] body{background:transparent}
+html[data-art] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--art-ovl),var(--art) center top/cover no-repeat,var(--bg)}
+html[data-art] .navbar,html[data-art] .tabbar{background:var(--glass-bar);-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3)}
+html[data-art] .card,html[data-art] .stat,html[data-art] .field-grp,html[data-art] .lbl-opts,html[data-art] .how-card,html[data-art] .copies-row,html[data-art] .csv-box,html[data-art] .stepper,html[data-art] .ds,html[data-art] .qr-data-box{-webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 6px 24px rgba(0,0,0,.22)}
+html[data-art] .sheet{background:var(--glass-sheet);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+html[data-art="dark"] .sec-hdr,html[data-art="dark"] .navbar-title{text-shadow:0 1px 6px rgba(0,0,0,.8)}
+html[data-art="light"] .sec-hdr{text-shadow:0 0 8px #fff,0 0 2px #fff}
+.theme-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.theme-tile{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:3/4;cursor:pointer;border:2px solid transparent;background:var(--fill)}
+.theme-tile img{width:100%;height:100%;object-fit:cover;display:block}
+.theme-tile .tn{position:absolute;left:0;right:0;bottom:0;padding:16px 6px 6px;font-size:11px;font-weight:600;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75));text-align:center}
+.theme-tile.on{border-color:var(--g)}
+.theme-tile .ck{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--g);color:#fff;font-size:12px;display:none;align-items:center;justify-content:center}
+.theme-tile.on .ck{display:flex}
 </style>
 </head>
 <body>
@@ -216,6 +234,8 @@ input::placeholder{color:var(--sub)}
   <!-- EXPORT -->
   <div class="page" id="page-export">
     <div class="page-inner">
+      <p class="sec-hdr">Appearance</p>
+      <div class="theme-grid" id="theme-grid"></div>
       <p class="sec-hdr">Export options</p>
       <div class="lbl-opts" style="margin-bottom:16px">
         <div class="field-row"><span class="field-lbl">Include empty</span><input type="checkbox" id="exp-empty" checked style="width:auto;margin-left:auto;width:20px;height:20px"></div>
@@ -799,7 +819,7 @@ function switchTab(t){
   document.getElementById('nav-action').style.visibility=t==='inv'?'visible':'hidden';
   if(t==='inv')renderList();
   if(t==='labels')renderLabelsTab();
-  if(t==='export')renderCSVPreview();
+  if(t==='export'){renderCSVPreview();renderThemeGrid();}
   if(t==='hist')renderHist();
   if(t!=='scan')stopScan();
 }
@@ -1220,6 +1240,51 @@ function closeSheet(){
 }
 
 /* Init */
+
+/* ===== THEMES (art from Peptide Scheduler, same site) ===== */
+const ART_BASE='../peptide-scheduler/themes/';
+const THEME_KEY='pepsinv_theme';
+const INV_THEMES=[{"id":"midnight","name":"Midnight","bg":"#0a0a0f","accent":"#00b4d8","light":false},{"id":"clinical","name":"Clinical Calm","bg":"#F4F2EE","accent":"#0E7A6E","light":true},{"id":"refined","name":"Refined Dark","bg":"#0B0B0F","accent":"#46D6B4","light":false},{"id":"vital","name":"Vital","bg":"#F3F3F7","accent":"#4F46E5","light":true},{"id":"editorial","name":"Editorial","bg":"#F2ECE0","accent":"#BE5E36","light":true},{"id":"cowprint","name":"Pink Cow Print","bg":"#fff0f5","accent":"#e91e63","light":true},{"id":"viking-gold","name":"Iron & Gold","bg":"#0d0a02","accent":"#c8960c","light":false},{"id":"stormbringer","name":"Stormbringer","bg":"#050b12","accent":"#6ab0e8","light":false},{"id":"blood-eagle","name":"Blood Eagle","bg":"#0a0404","accent":"#d04040","light":false},{"id":"valhalla","name":"Valhalla","bg":"#060412","accent":"#b090f0","light":false},{"id":"yggdrasil","name":"Yggdrasil","bg":"#010a03","accent":"#4ea858","light":false},{"id":"dark-nebula","name":"Dark Nebula","bg":"#030108","accent":"#8060e0","light":false},{"id":"cosmic-void","name":"Cosmic Void","bg":"#000206","accent":"#0888f0","light":false},{"id":"andromeda","name":"Andromeda","bg":"#020316","accent":"#3858e8","light":false},{"id":"solar-flare","name":"Solar Flare","bg":"#060100","accent":"#e06818","light":false},{"id":"quantum-drift","name":"Quantum Drift","bg":"#000c12","accent":"#00c0b0","light":false},{"id":"supernova","name":"Supernova","bg":"#060000","accent":"#d82010","light":false},{"id":"back-roads","name":"Back Roads","bg":"#07080a","accent":"#e0a040","light":false},{"id":"vacancy","name":"Vacancy","bg":"#0a0506","accent":"#e8403a","light":false},{"id":"hallowed-ground","name":"Hallowed Ground","bg":"#06080c","accent":"#c8b078","light":false},{"id":"hunters-journal","name":"Hunter's Journal","bg":"#0b0704","accent":"#d08a30","light":false},{"id":"crossroads","name":"Crossroads","bg":"#0a0404","accent":"#c83a28","light":false},{"id":"storm-season","name":"Storm Season","bg":"#05060c","accent":"#8a9cf0","light":false}];
+function hexA(hex,a){const h=hex.replace('#','');const n=parseInt(h.length===3?h.split('').map(c=>c+c).join(''):h,16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';}
+const THEME_VARS=['--g','--gd','--gl','--gt','--bg','--card','--fill','--bdr','--tx','--sub','--al','--at','--rl','--rt','--art','--art-ovl','--glass-bar','--glass-sheet'];
+function applyInvTheme(id){
+  const root=document.documentElement;
+  THEME_VARS.forEach(v=>root.style.removeProperty(v));
+  const t=INV_THEMES.find(x=>x.id===id);
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(!t){root.removeAttribute('data-art');if(meta)meta.setAttribute('content','#1D9E75');return;}
+  const L=t.light, s=(k,v)=>root.style.setProperty(k,v);
+  root.setAttribute('data-art',L?'light':'dark');
+  s('--art',"url('"+ART_BASE+t.id+"-bg.jpg')");
+  s('--bg',t.bg); s('--g',t.accent); s('--gd',t.accent);
+  s('--gl',hexA(t.accent,L?.15:.22)); s('--gt',L?t.accent:'#fff');
+  if(L){
+    s('--card','rgba(255,255,255,.5)'); s('--fill','rgba(255,255,255,.45)'); s('--bdr','rgba(0,0,0,.08)');
+    s('--tx','#1C1C1E'); s('--sub','#55555c');
+    s('--art-ovl','linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.42))');
+    s('--glass-bar','rgba(255,255,255,.55)'); s('--glass-sheet','rgba(255,255,255,.86)');
+  }else{
+    s('--card','rgba(14,14,20,.38)'); s('--fill','rgba(255,255,255,.08)'); s('--bdr','rgba(255,255,255,.14)');
+    s('--tx','#F2F2F7'); s('--sub','rgba(255,255,255,.62)');
+    s('--al','rgba(239,159,39,.22)'); s('--at','#FAC775'); s('--rl','rgba(226,75,74,.22)'); s('--rt','#F09595');
+    s('--art-ovl','linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.4) 30%,rgba(0,0,0,.62))');
+    s('--glass-bar','rgba(10,10,14,.5)'); s('--glass-sheet','rgba(20,20,26,.82)');
+  }
+  if(meta)meta.setAttribute('content',t.bg);
+}
+function setInvTheme(id){try{localStorage.setItem(THEME_KEY,id);}catch(e){}applyInvTheme(id);renderThemeGrid();}
+function renderThemeGrid(){
+  const g=document.getElementById('theme-grid');if(!g)return;
+  let cur='default';try{cur=localStorage.getItem(THEME_KEY)||'default';}catch(e){}
+  g.innerHTML='<div class="theme-tile'+(cur==='default'?' on':'')+'" onclick="setInvTheme(\'default\')" style="background:linear-gradient(135deg,#E1F5EE,#1D9E75)"><div class="ck">✓</div><div class="tn">Classic</div></div>'+
+    INV_THEMES.map(t=>'<div class="theme-tile'+(cur===t.id?' on':'')+'" onclick="setInvTheme(\''+t.id+'\')"><img loading="lazy" alt="" src="'+ART_BASE+t.id+'-bg.jpg"><div class="ck">✓</div><div class="tn">'+t.name.replace(/</g,'&lt;')+'</div></div>').join('');
+}
+try{applyInvTheme(localStorage.getItem(THEME_KEY)||'default');}catch(e){}
+
+/* ===== OFFLINE: service worker + sync when back online ===== */
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+window.addEventListener('online',()=>{if(jbinCfg()&&document.getElementById('peptide-list'))load();});
+
 if(!testStorage()){document.getElementById('storage-warn').classList.add('show');}
 /* Show loading state then load from cloud */
 document.getElementById('peptide-list').innerHTML='<div style="text-align:center;padding:40px;color:var(--sub)">Syncing inventory…</div>';
