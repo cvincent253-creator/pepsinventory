@@ -137,6 +137,20 @@ html[data-art="light"] .sec-hdr{text-shadow:0 0 8px #fff,0 0 2px #fff}
 .theme-tile.on{border-color:var(--g)}
 .theme-tile .ck{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--g);color:#fff;font-size:12px;display:none;align-items:center;justify-content:center}
 .theme-tile.on .ck{display:flex}
+
+/* ===== CLEAR TILES (art themes): no tint, no blur — outline + text shadow keep items readable ===== */
+html[data-art] .card,html[data-art] .stat,html[data-art] .field-grp,html[data-art] .lbl-opts,html[data-art] .how-card,html[data-art] .copies-row,html[data-art] .csv-box,html[data-art] .stepper,html[data-art] .ds,html[data-art] .qr-data-box{background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+html[data-art="dark"] .card,html[data-art="dark"] .stat,html[data-art="dark"] .field-grp,html[data-art="dark"] .lbl-opts,html[data-art="dark"] .how-card,html[data-art="dark"] .copies-row,html[data-art="dark"] .csv-box,html[data-art="dark"] .stepper,html[data-art="dark"] .ds{border:1px solid rgba(255,255,255,.28)}
+html[data-art="light"] .card,html[data-art="light"] .stat,html[data-art="light"] .field-grp,html[data-art="light"] .lbl-opts,html[data-art="light"] .how-card,html[data-art="light"] .copies-row,html[data-art="light"] .csv-box,html[data-art="light"] .stepper,html[data-art="light"] .ds{border:1px solid rgba(0,0,0,.16)}
+html[data-art="dark"] .page *{text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.7)}
+html[data-art="light"] .page *{text-shadow:0 0 2px #fff,0 0 6px #fff,0 0 12px rgba(255,255,255,.9)}
+html[data-art="dark"] .theme-tile .tn{text-shadow:none}
+html[data-art="dark"]{--art-ovl:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,.52) 28%,rgba(0,0,0,.7))!important}
+html[data-art="light"]{--art-ovl:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,.55) 35%,rgba(255,255,255,.62))!important}
+html[data-art] .card-row:active{background:rgba(127,127,127,.18)}
+html[data-art="dark"]{--sub:rgba(255,255,255,.8)!important}
+html[data-art="light"]{--sub:#3d3d44!important}
+html[data-art="light"][data-theme-id="cowprint"]{--art-ovl:linear-gradient(180deg,rgba(255,240,245,.66),rgba(255,240,245,.8) 30%,rgba(255,240,245,.85))!important}
 </style>
 </head>
 <body>
@@ -1252,9 +1266,10 @@ function applyInvTheme(id){
   THEME_VARS.forEach(v=>root.style.removeProperty(v));
   const t=INV_THEMES.find(x=>x.id===id);
   const meta=document.querySelector('meta[name="theme-color"]');
-  if(!t){root.removeAttribute('data-art');if(meta)meta.setAttribute('content','#1D9E75');return;}
+  if(!t){root.removeAttribute('data-art');root.removeAttribute('data-theme-id');if(meta)meta.setAttribute('content','#1D9E75');return;}
   const L=t.light, s=(k,v)=>root.style.setProperty(k,v);
   root.setAttribute('data-art',L?'light':'dark');
+  root.setAttribute('data-theme-id',t.id);
   s('--art',"url('"+ART_BASE+t.id+"-bg.jpg')");
   s('--bg',t.bg); s('--g',t.accent); s('--gd',t.accent);
   s('--gl',hexA(t.accent,L?.15:.22)); s('--gt',L?t.accent:'#fff');
