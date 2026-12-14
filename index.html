@@ -251,7 +251,8 @@ html[data-art="light"][data-theme-id="cowprint"]{--art-ovl:linear-gradient(180de
           <div class="csb" onclick="chgCopies(1)">+</div>
         </div>
       </div>
-      <button class="btn-main" onclick="sendToNiimbot()">💾 Save labels to Photos</button>
+      <div id="printer-box"></div>
+      <button class="btn-main btn-sec" onclick="sendToNiimbot()">💾 Save labels to Photos</button>
             <p class="sec-hdr">How to print</p>
       <div class="how-card">
         <div class="hstep"><div class="stepn">1</div><div>Tap <strong>Save labels to Photos</strong> → <strong>press and hold</strong> each label → <strong>Save to Photos</strong></div></div>
@@ -2967,6 +2968,7 @@ function renderLabelOpts(){
 
 async function renderLabelsTab(){
   renderLabelOpts();
+  renderPrinterBox();
   document.getElementById('peptide-picker').innerHTML=P.map(p=>`
     <div class="picker-row ${sel.has(p.id)?'psel':''}" onclick="toggleSel('${p.id}')">
       <div class="pchk">${sel.has(p.id)?'✓':''}</div>
@@ -3016,6 +3018,7 @@ async function openLabelSaver(list){
   d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div style="font-size:18px;font-weight:700">Your labels</div><button id="ls-close" style="background:rgba(255,255,255,.18);border:none;color:#fff;font-size:15px;font-weight:600;padding:8px 14px;border-radius:16px">Done</button></div>'+
     '<div style="font-size:14px;line-height:1.45;background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;margin-bottom:12px">👆 <strong>Press and hold a label → Save to Photos.</strong><br>Then in Niimbot: new 12×40mm label → add Image → pick it → stretch to fill → Print.</div>'+
     '<div id="ls-list" style="display:flex;flex-direction:column;gap:12px">Drawing labels…</div>'+
+    (HAS_BT?'<button id="ls-print" style="width:100%;margin-top:16px;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:var(--g);color:#fff">🖨️ Print to D110</button>':'')+
     '<button id="ls-share" style="display:none;width:100%;margin-top:16px;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:#fff;color:#000">📤 Share all labels</button>';
   document.body.appendChild(d);
   d.querySelector('#ls-close').onclick=()=>d.remove();
@@ -3028,6 +3031,7 @@ async function openLabelSaver(list){
     items.push({p,url:URL.createObjectURL(blob)});
   }
   d.querySelector('#ls-list').innerHTML=items.map(it=>`<div><img src="${it.url}" alt="${it.p.name.replace(/"/g,'')} label" style="width:100%;display:block;background:#fff;border-radius:6px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;image-rendering:pixelated"><div style="font-size:12px;opacity:.75;margin-top:4px">${it.p.name.replace(/</g,'&lt;')}</div></div>`).join('');
+  const pb=d.querySelector('#ls-print');if(pb)pb.onclick=()=>{d.remove();printToD110(list.map(p=>({p,qty:1})));};
   const shareBtn=d.querySelector('#ls-share');
   if(navigator.share&&navigator.canShare&&navigator.canShare({files})){
     shareBtn.style.display='';
@@ -3036,7 +3040,117 @@ async function openLabelSaver(list){
 }
 async function sendToNiimbot(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
 async function saveAllLabelImages(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
-async function printThisLabel(id){const p=P.find(x=>x.id===id);if(p)openLabelSaver([p]);}
+async function printThisLabel(id){const p=P.find(x=>x.id===id);if(!p)return;if(HAS_BT){closeSheet&&closeSheet();printToD110([{p,qty:1}]);}else openLabelSaver([p]);}
+
+/* ── ONE-BUTTON PRINTING to the Niimbot D110 over Bluetooth ──
+   Uses niimbluelib 0.50.0 (MIT, github.com/MultiMote/niimbluelib), loaded only when you print.
+   Needs Web Bluetooth: Bluefy on iPhone, or Chrome on Android/computer. Safari can't do Bluetooth. */
+const HAS_BT=!!(navigator.bluetooth&&navigator.bluetooth.requestDevice);
+let niimClient=null,niimLibP=null;
+let PRN={density:3};
+try{PRN=Object.assign(PRN,JSON.parse(localStorage.getItem('pepsinv_printer')||'{}'));}catch(e){}
+function savePrn(){try{localStorage.setItem('pepsinv_printer',JSON.stringify(PRN));}catch(e){}}
+function loadNiimLib(){
+  if(window.niimbluelib)return Promise.resolve(window.niimbluelib);
+  if(niimLibP)return niimLibP;
+  niimLibP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/niimbluelib-0.50.0.min.js';s.onload=()=>window.niimbluelib?res(window.niimbluelib):rej(new Error('Printer library failed to load'));s.onerror=()=>{niimLibP=null;rej(new Error('Printer library failed to load'));};document.head.appendChild(s);});
+  return niimLibP;
+}
+/* start loading early on Bluetooth-capable browsers so the tap goes straight to the printer picker */
+if(HAS_BT)setTimeout(()=>loadNiimLib().catch(()=>{}),1500);
+
+function prnStatus(msg,kind){
+  let el=document.getElementById('prn-status');
+  if(!el){el=document.createElement('div');el.id='prn-status';el.className='scan-flash';document.body.appendChild(el);}
+  el.style.background=kind==='err'?'var(--r)':'var(--g)';
+  el.textContent=msg;
+  clearTimeout(el._t);
+  if(kind)el._t=setTimeout(()=>el.remove(),kind==='err'?6000:3000);
+}
+
+/* list = [{p, qty}] */
+async function printToD110(list){
+  list=list.filter(x=>x.p&&x.qty>0);
+  if(!list.length){alert('Select at least one peptide first.');return;}
+  if(!HAS_BT){showBluefyHelp();return;}
+  try{
+    const nb=window.niimbluelib||await loadNiimLib();
+    if(!niimClient||!niimClient.isConnected()){
+      prnStatus('Pick your D110 in the list…');
+      niimClient=new nb.NiimbotBluetoothClient();
+      niimClient.on&&niimClient.on('disconnect',()=>{niimClient=null;});
+      await niimClient.connect();                    /* opens the Bluetooth device picker */
+    }
+    const c=niimClient;
+    const meta=c.getModelMetadata&&c.getModelMetadata();
+    const taskType=(c.getPrintTaskType&&c.getPrintTaskType())||'D110';
+    const dir=(meta&&meta.printDirection)||'left';
+    const dmin=(meta&&meta.densityMin)||1,dmax=(meta&&meta.densityMax)||3;
+    const density=Math.max(dmin,Math.min(dmax,PRN.density||3));
+    const total=list.reduce((s,x)=>s+x.qty,0);
+    const task=c.protocol.newPrintTask(taskType,{totalPages:total,density,labelType:nb.LabelType.WithGaps});
+    let done=0;
+    try{
+      await task.printInit();
+      for(const {p,qty} of list){
+        prnStatus(`Printing ${p.name}${qty>1?' ×'+qty:''} (${done+1}/${total})…`);
+        const cv=await makeD110Canvas(p);
+        const img=nb.ImageEncoder.encodeCanvas(cv,nb.PageColorType.SingleColor,dir);
+        await task.printPage(img,qty);
+        await task.waitForPageFinished();
+        done+=qty;
+      }
+      await task.waitForFinished();
+    }finally{
+      try{await c.protocol.printEnd();}catch(e){}
+    }
+    prnStatus(`✓ Printed ${total} label${total===1?'':'s'}`,'ok');
+  }catch(e){
+    const m=String(e&&(e.message||e)||'');
+    if(/cancel|chooser|No device selected|NotFoundError/i.test(m+(e&&e.name||''))){prnStatus('Printing cancelled','err');return;}
+    prnStatus('Print failed: '+m.slice(0,120),'err');
+    try{if(niimClient)await niimClient.disconnect();}catch(_){}
+    niimClient=null;
+  }
+}
+async function disconnectPrinter(){try{if(niimClient)await niimClient.disconnect();}catch(e){}niimClient=null;renderPrinterBox();prnStatus('Printer disconnected','ok');}
+
+function showBluefyHelp(){
+  const ex=document.getElementById('bluefy-help');if(ex)ex.remove();
+  const url=location.origin+location.pathname;
+  const d=document.createElement('div');d.id='bluefy-help';
+  d.style.cssText='position:fixed;inset:0;z-index:9999;background:#0d0d12;color:#fff;overflow-y:auto;padding:calc(var(--st) + 14px) 18px calc(var(--sb) + 20px);font-family:-apple-system,sans-serif';
+  d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div style="font-size:19px;font-weight:700">🖨️ One-tap printing</div><button onclick="this.closest('#bluefy-help').remove()" style="background:rgba(255,255,255,.18);border:none;color:#fff;font-size:15px;font-weight:600;padding:8px 14px;border-radius:16px">Close</button></div>
+    <div style="font-size:14px;line-height:1.55;opacity:.9;margin-bottom:14px">iPhone doesn't let Safari or home-screen apps use Bluetooth, so printing straight to the D110 works in the free <strong>Bluefy</strong> browser. One-time setup:</div>
+    <ol style="font-size:15px;line-height:1.6;padding-left:20px;margin:0 0 16px">
+      <li>Install <strong>Bluefy – Web BLE Browser</strong> from the App Store.</li>
+      <li>Tap <strong>Copy link</strong> below, open Bluefy, paste it in the address bar.</li>
+      <li>In Bluefy, paste your cloud key once (orange banner) so your inventory loads.</li>
+      <li>Bookmark it in Bluefy. From then on: Labels → <strong>Print to D110</strong>.</li>
+    </ol>
+    <button id="bh-copy" style="width:100%;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:#fff;color:#000;margin-bottom:10px">📋 Copy link</button>
+    <a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener" style="display:block;text-align:center;padding:14px;font-size:15px;font-weight:600;border-radius:13px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none">Get Bluefy (App Store)</a>
+    <div style="font-size:12px;opacity:.6;margin-top:14px;word-break:break-all">${url}</div>`;
+  document.body.appendChild(d);
+  d.querySelector('#bh-copy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(url);d.querySelector('#bh-copy').textContent='✓ Copied — now open Bluefy';}
+    catch(e){prompt('Copy this link:',url);}
+  };
+}
+
+function renderPrinterBox(){
+  const el=document.getElementById('printer-box');if(!el)return;
+  if(!HAS_BT){
+    el.innerHTML=`<button class="btn-main" onclick="showBluefyHelp()">🖨️ Set up one-tap printing</button>`;
+    return;
+  }
+  const on=niimClient&&niimClient.isConnected&&niimClient.isConnected();
+  const dens=[1,2,3].map(v=>`<button class="sm-btn ${PRN.density===v?'on':''}" onclick="PRN.density=${v};savePrn();renderPrinterBox()">${['Light','Normal','Dark'][v-1]}</button>`).join('');
+  el.innerHTML=`<button class="btn-main" onclick="printSelected()">🖨️ Print to D110</button>
+    <p class="sec-hdr">Print darkness</p><div class="scan-modes">${dens}</div>
+    ${on?'<button class="btn-main btn-sec" onclick="disconnectPrinter()">Disconnect printer</button>':''}`;
+}
+function printSelected(){printToD110(P.filter(p=>sel.has(p.id)).map(p=>({p,qty:copies})));}
 
 /* ── LIVE SCANNER — starts automatically on the Scan tab ──
    Native BarcodeDetector when the browser has it, embedded jsQR otherwise.
