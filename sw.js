@@ -1,8 +1,8 @@
 // Peptide Inventory service worker
 // Pages: network first (always get the newest version), cached copy when offline.
 // Images (theme art, icons): cache first, filled as they're used.
-const CACHE = 'pepsinv-v13';
-const CORE = ['./', './index.html', './manifest.json', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './vendor/niimbluelib-0.50.0.min.js'];
+const CACHE = 'pepsinv-v14';
+const CORE = ['./', './index.html', './manifest.json', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', event => {
   self.skipWaiting();
