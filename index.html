@@ -3061,6 +3061,14 @@ function loadNiimLib(){
 /* start loading early on Bluetooth-capable browsers so the tap goes straight to the printer picker */
 setTimeout(()=>{if(hasBT())loadNiimLib().catch(()=>{});renderPrinterBox();},1500);
 
+/* A printer you've already picked once — lets us reconnect with no picker (and no tap needed) */
+async function findKnownPrinter(){
+  try{
+    if(!navigator.bluetooth||typeof navigator.bluetooth.getDevices!=='function')return null;
+    const ds=await navigator.bluetooth.getDevices();
+    return ds.find(d=>/^(D110|D11|D101|H1)/i.test(d.name||''))||ds.find(d=>/niim|D1/i.test(d.name||''))||null;
+  }catch(e){return null;}
+}
 function prnStatus(msg,kind){
   let el=document.getElementById('prn-status');
   if(!el){el=document.createElement('div');el.id='prn-status';el.className='scan-flash';document.body.appendChild(el);}
@@ -3078,10 +3086,17 @@ async function printToD110(list){
   try{
     const nb=window.niimbluelib||await loadNiimLib();
     if(!niimClient||!niimClient.isConnected()){
-      prnStatus('Pick your D110 in the list…');
       niimClient=new nb.NiimbotBluetoothClient();
       niimClient.on&&niimClient.on('disconnect',()=>{niimClient=null;});
-      await niimClient.connect();                    /* opens the Bluetooth device picker */
+      const known=await findKnownPrinter();
+      if(known){
+        prnStatus('Connecting to '+(known.name||'your D110')+'…');
+        try{await niimClient.connect({authorizedDevice:known});}
+        catch(e){prnStatus('Pick your D110 in the list…');niimClient=new nb.NiimbotBluetoothClient();await niimClient.connect();}
+      }else{
+        prnStatus('Pick your D110 in the list…');
+        await niimClient.connect();                  /* first time: Bluetooth device picker */
+      }
     }
     const c=niimClient;
     const meta=c.getModelMetadata&&c.getModelMetadata();
@@ -3186,7 +3201,19 @@ function checkPrintQueue(){
     <button id="pq-x" style="width:100%;padding:11px;font-size:15px;border:none;border-radius:13px;background:rgba(255,255,255,.14);color:#fff">Cancel</button>`;
   document.body.appendChild(d);
   d.querySelector('#pq-x').onclick=()=>d.remove();
-  const go=d.querySelector('#pq-go');if(go)go.onclick=()=>{d.remove();printToD110(ok);};
+  let cancelled=false;
+  d.querySelector('#pq-x').onclick=()=>{cancelled=true;d.remove();};
+  const go=d.querySelector('#pq-go');if(go)go.onclick=()=>{cancelled=true;d.remove();printToD110(ok);};
+  if(!ok.length)return;
+  /* wait for Bluefy's Bluetooth to appear, then print by itself if the D110 was paired before */
+  (async()=>{
+    for(let i=0;i<15&&!hasBT();i++)await new Promise(r=>setTimeout(r,200));
+    if(cancelled||!hasBT())return;
+    const known=await findKnownPrinter();
+    if(!known||cancelled){if(go)go.textContent='Print now (pick your D110 the first time)';return;}
+    for(let s=2;s>0;s--){if(cancelled)return;if(go)go.textContent='Printing in '+s+'… (tap to print now)';await new Promise(r=>setTimeout(r,1000));}
+    if(cancelled)return;cancelled=true;d.remove();printToD110(ok);
+  })();
 }
 
 /* ── LIVE SCANNER — starts automatically on the Scan tab ──
