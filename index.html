@@ -2968,7 +2968,7 @@ function renderLabelOpts(){
 
 async function renderLabelsTab(){
   renderLabelOpts();
-  renderPrinterBox();
+  renderPrinterBox();setTimeout(renderPrinterBox,800);
   document.getElementById('peptide-picker').innerHTML=P.map(p=>`
     <div class="picker-row ${sel.has(p.id)?'psel':''}" onclick="toggleSel('${p.id}')">
       <div class="pchk">${sel.has(p.id)?'✓':''}</div>
@@ -3018,7 +3018,7 @@ async function openLabelSaver(list){
   d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div style="font-size:18px;font-weight:700">Your labels</div><button id="ls-close" style="background:rgba(255,255,255,.18);border:none;color:#fff;font-size:15px;font-weight:600;padding:8px 14px;border-radius:16px">Done</button></div>'+
     '<div style="font-size:14px;line-height:1.45;background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;margin-bottom:12px">👆 <strong>Press and hold a label → Save to Photos.</strong><br>Then in Niimbot: new 12×40mm label → add Image → pick it → stretch to fill → Print.</div>'+
     '<div id="ls-list" style="display:flex;flex-direction:column;gap:12px">Drawing labels…</div>'+
-    (HAS_BT?'<button id="ls-print" style="width:100%;margin-top:16px;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:var(--g);color:#fff">🖨️ Print to D110</button>':'')+
+    (hasBT()?'<button id="ls-print" style="width:100%;margin-top:16px;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:var(--g);color:#fff">🖨️ Print to D110</button>':'')+
     '<button id="ls-share" style="display:none;width:100%;margin-top:16px;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:#fff;color:#000">📤 Share all labels</button>';
   document.body.appendChild(d);
   d.querySelector('#ls-close').onclick=()=>d.remove();
@@ -3040,12 +3040,13 @@ async function openLabelSaver(list){
 }
 async function sendToNiimbot(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
 async function saveAllLabelImages(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
-async function printThisLabel(id){const p=P.find(x=>x.id===id);if(!p)return;if(HAS_BT){closeSheet&&closeSheet();printToD110([{p,qty:1}]);}else openLabelSaver([p]);}
+async function printThisLabel(id){const p=P.find(x=>x.id===id);if(!p)return;if(hasBT()){closeSheet&&closeSheet();printToD110([{p,qty:1}]);}else openLabelSaver([p]);}
 
 /* ── ONE-BUTTON PRINTING to the Niimbot D110 over Bluetooth ──
    Uses niimbluelib 0.50.0 (MIT, github.com/MultiMote/niimbluelib), loaded only when you print.
    Needs Web Bluetooth: Bluefy on iPhone, or Chrome on Android/computer. Safari can't do Bluetooth. */
-const HAS_BT=!!(navigator.bluetooth&&navigator.bluetooth.requestDevice);
+/* checked live: Bluefy adds navigator.bluetooth after the page starts, so never cache this at startup */
+function hasBT(){return !!(navigator.bluetooth&&typeof navigator.bluetooth.requestDevice==='function');}
 let niimClient=null,niimLibP=null;
 let PRN={density:3};
 try{PRN=Object.assign(PRN,JSON.parse(localStorage.getItem('pepsinv_printer')||'{}'));}catch(e){}
@@ -3057,7 +3058,7 @@ function loadNiimLib(){
   return niimLibP;
 }
 /* start loading early on Bluetooth-capable browsers so the tap goes straight to the printer picker */
-if(HAS_BT)setTimeout(()=>loadNiimLib().catch(()=>{}),1500);
+setTimeout(()=>{if(hasBT())loadNiimLib().catch(()=>{});renderPrinterBox();},1500);
 
 function prnStatus(msg,kind){
   let el=document.getElementById('prn-status');
@@ -3072,7 +3073,7 @@ function prnStatus(msg,kind){
 async function printToD110(list){
   list=list.filter(x=>x.p&&x.qty>0);
   if(!list.length){alert('Select at least one peptide first.');return;}
-  if(!HAS_BT){showBluefyHelp();return;}
+  if(!hasBT()){showBluefyHelp();return;}
   try{
     const nb=window.niimbluelib||await loadNiimLib();
     if(!niimClient||!niimClient.isConnected()){
@@ -3130,7 +3131,8 @@ function showBluefyHelp(){
     </ol>
     <button id="bh-copy" style="width:100%;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:13px;background:#fff;color:#000;margin-bottom:10px">📋 Copy link</button>
     <a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener" style="display:block;text-align:center;padding:14px;font-size:15px;font-weight:600;border-radius:13px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none">Get Bluefy (App Store)</a>
-    <div style="font-size:12px;opacity:.6;margin-top:14px;word-break:break-all">${url}</div>`;
+    <div style="font-size:12px;opacity:.6;margin-top:14px;word-break:break-all">${url}</div>
+    <div style="font-size:11px;opacity:.45;margin-top:10px">Bluetooth in this browser: ${navigator.bluetooth?'found':'not found'} · ${navigator.userAgent.slice(0,90).replace(/</g,'')}</div>`;
   document.body.appendChild(d);
   d.querySelector('#bh-copy').onclick=async()=>{
     try{await navigator.clipboard.writeText(url);d.querySelector('#bh-copy').textContent='✓ Copied — now open Bluefy';}
@@ -3140,7 +3142,7 @@ function showBluefyHelp(){
 
 function renderPrinterBox(){
   const el=document.getElementById('printer-box');if(!el)return;
-  if(!HAS_BT){
+  if(!hasBT()){
     el.innerHTML=`<button class="btn-main" onclick="showBluefyHelp()">🖨️ Set up one-tap printing</button>`;
     return;
   }
