@@ -2724,6 +2724,7 @@ async function load(){
   const ok=await loadCloud();
   if(!ok)loadLocal(); /* fallback to local if offline */
   renderList();
+  checkPrintQueue(); /* labels handed off from the home-screen app */
 }
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
@@ -3040,7 +3041,7 @@ async function openLabelSaver(list){
 }
 async function sendToNiimbot(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
 async function saveAllLabelImages(){openLabelSaver(P.filter(p=>sel.has(p.id)));}
-async function printThisLabel(id){const p=P.find(x=>x.id===id);if(!p)return;if(hasBT()){closeSheet&&closeSheet();printToD110([{p,qty:1}]);}else openLabelSaver([p]);}
+async function printThisLabel(id){const p=P.find(x=>x.id===id);if(!p)return;closeSheet&&closeSheet();printToD110([{p,qty:1}]);}
 
 /* ── ONE-BUTTON PRINTING to the Niimbot D110 over Bluetooth ──
    Uses niimbluelib 0.50.0 (MIT, github.com/MultiMote/niimbluelib), loaded only when you print.
@@ -3073,7 +3074,7 @@ function prnStatus(msg,kind){
 async function printToD110(list){
   list=list.filter(x=>x.p&&x.qty>0);
   if(!list.length){alert('Select at least one peptide first.');return;}
-  if(!hasBT()){showBluefyHelp();return;}
+  if(!hasBT()){bluefyHandoff(list);return;}
   try{
     const nb=window.niimbluelib||await loadNiimLib();
     if(!niimClient||!niimClient.isConnected()){
@@ -3143,7 +3144,8 @@ function showBluefyHelp(){
 function renderPrinterBox(){
   const el=document.getElementById('printer-box');if(!el)return;
   if(!hasBT()){
-    el.innerHTML=`<button class="btn-main" onclick="showBluefyHelp()">🖨️ Set up one-tap printing</button>`;
+    el.innerHTML=`<button class="btn-main" onclick="printSelected()">🖨️ Print to D110</button>
+      <p style="font-size:12px;color:var(--sub);margin:-4px 4px 12px;line-height:1.45">Opens Bluefy with your labels ready — tap <strong>Print now</strong> there. <a href="#" onclick="showBluefyHelp();return false" style="color:var(--g)">Setup help</a></p>`;
     return;
   }
   const on=niimClient&&niimClient.isConnected&&niimClient.isConnected();
@@ -3153,6 +3155,39 @@ function renderPrinterBox(){
     ${on?'<button class="btn-main btn-sec" onclick="disconnectPrinter()">Disconnect printer</button>':''}`;
 }
 function printSelected(){printToD110(P.filter(p=>sel.has(p.id)).map(p=>({p,qty:copies})));}
+
+/* ── Hand-off: home-screen app/Safari → Bluefy with the labels queued ──
+   bluefy://open?url=<page> opens the page in Bluefy (Safari has no Bluetooth). */
+function bluefyHandoff(list){
+  list=list.filter(x=>x.p&&x.qty>0);
+  if(!list.length){alert('Select at least one peptide first.');return;}
+  const q=list.map(x=>encodeURIComponent(x.p.id)+(x.qty>1?'*'+x.qty:'')).join(',');
+  const target=location.origin+location.pathname+'?print='+q;
+  let left=false;const mark=()=>{if(document.hidden)left=true;};
+  document.addEventListener('visibilitychange',mark);
+  location.href='bluefy://open?url='+encodeURIComponent(target);
+  /* if we're still here after a moment, Bluefy probably isn't installed */
+  setTimeout(()=>{document.removeEventListener('visibilitychange',mark);if(!left&&!document.hidden)showBluefyHelp();},1800);
+}
+/* Arrived in Bluefy from the hand-off: show what's queued and print with one tap */
+function checkPrintQueue(){
+  const m=location.search.match(/[?&]print=([^&#]+)/);if(!m)return;
+  const items=decodeURIComponent(m[1]).split(',').map(s=>{const [id,n]=s.split('*');return {p:P.find(x=>x.id===decodeURIComponent(id)),qty:Math.max(1,parseInt(n)||1)};});
+  const ok=items.filter(x=>x.p),missing=items.length-ok.length;
+  try{history.replaceState(null,'',location.pathname);}catch(e){}
+  const ex=document.getElementById('print-queue');if(ex)ex.remove();
+  const total=ok.reduce((s,x)=>s+x.qty,0);
+  const d=document.createElement('div');d.id='print-queue';
+  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 70px);z-index:9998;background:#0d0d12;color:#fff;border-radius:18px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.45);font-family:-apple-system,sans-serif';
+  const esc=s=>String(s).replace(/</g,'&lt;');
+  d.innerHTML=`<div style="font-size:16px;font-weight:700;margin-bottom:6px">🖨️ Ready to print ${total} label${total===1?'':'s'}</div>
+    <div style="font-size:13px;opacity:.8;margin-bottom:12px;line-height:1.4">${ok.map(x=>esc(x.p.name)+(x.qty>1?' ×'+x.qty:'')).join(', ')}${missing?`<br>⚠️ ${missing} item${missing===1?'':'s'} not found here — check this browser's cloud sync.`:''}</div>
+    ${ok.length?'<button id="pq-go" style="width:100%;padding:15px;font-size:17px;font-weight:700;border:none;border-radius:13px;background:var(--g);color:#fff;margin-bottom:8px">Print now</button>':''}
+    <button id="pq-x" style="width:100%;padding:11px;font-size:15px;border:none;border-radius:13px;background:rgba(255,255,255,.14);color:#fff">Cancel</button>`;
+  document.body.appendChild(d);
+  d.querySelector('#pq-x').onclick=()=>d.remove();
+  const go=d.querySelector('#pq-go');if(go)go.onclick=()=>{d.remove();printToD110(ok);};
+}
 
 /* ── LIVE SCANNER — starts automatically on the Scan tab ──
    Native BarcodeDetector when the browser has it, embedded jsQR otherwise.
